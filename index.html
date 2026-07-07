@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>StratMan - Asynchronous PBL LMS (Online)</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
+
+    :root {
+      --bg-app: #f4f7fa; --bg-panel: #ffffff; --text-main: #0f172a; --text-muted: #64748b;
+      --primary: #1864ab; --primary-light: #e7f5ff; 
+      --success: #0ca678; --warning: #f59f00; --danger: #e03131;
+      --border: #e2e8f0; --shadow-sm: 0 1px 3px rgba(0,0,0,0.05); --shadow-md: 0 10px 15px -3px rgba(0,0,0,0.1);
+      --font: 'Plus Jakarta Sans', sans-serif; --transition: all 0.2s ease;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: var(--font); background: var(--bg-app); color: var(--text-main); display: flex; height: 100vh; overflow: hidden; }
+
+    /* Auth Screen (Student Login) */
+    #auth-screen {
+      position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+      background: linear-gradient(135deg, #1864ab 0%, #0b2b4d 100%); 
+      display: flex; align-items: center; justify-content: center; z-index: 100;
+    }
+    .auth-card { background: var(--bg-panel); padding: 40px; border-radius: 16px; box-shadow: var(--shadow-md); width: 100%; max-width: 400px; text-align: center; }
+    .auth-card h2 { color: var(--primary); margin-bottom: 8px; }
+    .auth-card p { color: var(--text-muted); font-size: 0.875rem; margin-bottom: 24px; }
+    .auth-card input { width: 100%; padding: 12px; margin-bottom: 16px; border: 1px solid var(--border); border-radius: 8px; font-family: inherit; }
+    .auth-card .btn { width: 100%; padding: 12px; border-radius: 8px; background: var(--primary); color: white; border: none; font-weight: 600; cursor: pointer; transition: 0.2s; }
+    .auth-card .btn:hover { background: #124b82; }
+
+    /* Loading Overlay */
+    #loading-overlay {
+      display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+      background: rgba(255,255,255,0.8); z-index: 999; align-items: center; justify-content: center; flex-direction: column;
+    }
+    .spinner { border: 4px solid #f3f3f3; border-top: 4px solid var(--primary); border-radius: 50%; width: 40px; height: 40px; animation: spin 1s linear infinite; margin-bottom: 16px; }
+    @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+    /* Layout */
+    .sidebar { width: 280px; background: var(--bg-panel); border-right: 1px solid var(--border); display: flex; flex-direction: column; }
+    .brand { padding: 24px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center;}
+    .brand-title h1 { font-size: 1.25rem; font-weight: 700; color: var(--primary); }
+    .brand-title p { font-size: 0.75rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase; }
+    .btn-logout { font-size: 0.75rem; padding: 6px 10px; border-radius: 6px; background: #fee2e2; color: var(--danger); border: none; cursor: pointer; font-weight: bold;}
+
+    .nav { padding: 16px 12px; flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+    .nav-item { padding: 12px 16px; border-radius: 8px; font-size: 0.875rem; font-weight: 600; color: var(--text-muted); cursor: pointer; display: flex; align-items: center; gap: 12px; transition: 0.2s;}
+    .nav-item.active { background: var(--primary-light); color: var(--primary); }
+    .nav-item:hover:not(.active) { background: var(--bg-app); }
+
+    .main { flex: 1; overflow-y: auto; padding: 32px 40px; }
+    .module { display: none; max-width: 900px; margin: 0 auto; animation: fadeIn 0.3s ease; }
+    .module.active { display: block; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+    /* UI Components */
+    .header { margin-bottom: 24px; display: flex; justify-content: space-between; align-items: flex-end; }
+    .header h2 { font-size: 1.5rem; font-weight: 700; }
+    .header p { color: var(--text-muted); font-size: 0.875rem; }
+    
+    .card { background: var(--bg-panel); border-radius: 12px; border: 1px solid var(--border); padding: 24px; margin-bottom: 24px; box-shadow: var(--shadow-sm); }
+    .card-title { font-size: 1rem; font-weight: 700; margin-bottom: 16px; color: var(--primary); }
+    
+    label { display: block; font-size: 0.875rem; font-weight: 600; margin-bottom: 6px; }
+    input, textarea { width: 100%; padding: 10px; border: 1px solid var(--border); border-radius: 8px; font-family: inherit; font-size: 0.875rem; margin-bottom: 16px; background: var(--bg-app); transition: 0.2s;}
+    input:focus, textarea:focus { outline: none; border-color: var(--primary); background: #fff; box-shadow: 0 0 0 3px rgba(24,100,171,0.1); }
+    
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .btn { padding: 10px 16px; border-radius: 8px; font-weight: 600; cursor: pointer; border: none; font-family: inherit; font-size: 0.875rem; display: inline-flex; align-items: center; gap: 8px; transition: 0.2s;}
+    .btn-primary { background: var(--primary); color: white; }
+    .btn-primary:hover { background: #124b82; }
+
+    /* Radar Chart Container */
+    .chart-container { width: 100%; max-width: 500px; margin: 0 auto 24px auto; }
+    
+    /* Cloud Sync Status */
+    #sync-status { font-size: 0.75rem; color: var(--text-muted); text-align: center; margin-top: 16px; display: flex; align-items: center; justify-content: center; gap: 6px; }
+    .sync-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); }
+  </style>
+</head>
+<body>
+
+  <!-- Loading Overlay -->
+  <div id="loading-overlay">
+    <div class="spinner"></div>
+    <h3 style="color:var(--primary);">Menyambungkan ke Cloud...</h3>
+    <p style="font-size:0.875rem; color:var(--text-muted);">Mohon tunggu sebentar</p>
+  </div>
+
+  <!-- Auth Screen (Student Login) -->
+  <div id="auth-screen">
+    <div class="auth-card">
+      <h2>StratMan PBL</h2>
+      <p>Workspace Mahasiswa Bisnis Digital</p>
+      <input type="text" id="login-nim" placeholder="NIM Anda">
+      <input type="text" id="login-nama" placeholder="Nama Lengkap">
+      <button class="btn" onclick="login()">Mulai Mengerjakan</button>
+    </div>
+  </div>
+
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-title">
+        <h1>StratMan</h1>
+        <p id="user-display">Mahasiswa</p>
+      </div>
+      <button class="btn-logout" onclick="logout()">Keluar</button>
+    </div>
+    
+    <div class="nav" id="student-nav">
+      <div class="nav-item active" onclick="nav('mod-1')" id="nav-mod-1">1. Visi & Misi (Mg 1-2)</div>
+      <div class="nav-item" onclick="nav('mod-2')" id="nav-mod-2">2. Analisis IFE/EFE (Mg 3-4)</div>
+      <div class="nav-item" onclick="nav('mod-3')" id="nav-mod-3">3. Strategi QSPM (Mg 5-7)</div>
+      <div class="nav-item" onclick="nav('mod-4')" id="nav-mod-4">4. Action Plan & BSC (Mg 9-11)</div>
+      <div style="border-top: 1px solid var(--border); margin: 16px 0;"></div>
+      <div class="nav-item" onclick="nav('mod-report')" id="nav-mod-report" style="color:var(--primary);">
+        <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><path d="M12 20V10"></path><path d="M18 20V4"></path><path d="M6 20v-4"></path></svg>
+        Rapor Evaluasi (OBE)
+      </div>
+    </div>
+    
+    <div style="margin-top: auto; padding: 16px;">
+      <button class="btn btn-primary" style="width: 100%; justify-content: center;" onclick="saveToCloud()">
+        <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg>
+        Simpan ke Cloud
+      </button>
+      <div id="sync-status"><div class="sync-dot" id="dot"></div> <span id="sync-text">Tersinkronisasi</span></div>
+    </div>
+  </aside>
+
+  <!-- Main Content -->
+  <main class="main">
+    <div id="student-workspace">
+      <!-- M1 -->
+      <section id="mod-1" class="module active">
+        <div class="header"><h2>Fase Inisiasi: Visi Misi</h2></div>
+        <div class="card">
+          <div class="card-title">Identitas Objek Proyek</div>
+          <div class="grid-2">
+            <div><label>Nama UMKM / Startup</label><input type="text" id="s-umkm" oninput="markUnsaved()" placeholder="Nama Bisnis"></div>
+            <div><label>Sektor</label><input type="text" id="s-sektor" oninput="markUnsaved()" placeholder="Industri"></div>
+          </div>
+          <label>Usulan Visi Baru</label><textarea id="s-visi" oninput="markUnsaved()" rows="2"></textarea>
+          <label>Usulan Misi Baru (9 Komponen Fred David)</label><textarea id="s-misi" oninput="markUnsaved()" rows="4"></textarea>
+        </div>
+      </section>
+
+      <!-- M2 -->
+      <section id="mod-2" class="module">
+        <div class="header"><h2>Audit Lingkungan Internal & Eksternal</h2></div>
+        <div class="card">
+          <label>Kekuatan Utama (Strengths)</label><textarea id="s-s" oninput="markUnsaved()" rows="2"></textarea>
+          <label>Kelemahan Utama (Weaknesses)</label><textarea id="s-w" oninput="markUnsaved()" rows="2"></textarea>
+          <label>Peluang Utama (Opportunities)</label><textarea id="s-o" oninput="markUnsaved()" rows="2"></textarea>
+          <label>Ancaman Utama (Threats)</label><textarea id="s-t" oninput="markUnsaved()" rows="2"></textarea>
+        </div>
+      </section>
+
+      <!-- M3 -->
+      <section id="mod-3" class="module">
+        <div class="header"><h2>Formulasi Strategi (QSPM)</h2></div>
+        <div class="card">
+          <label>Alternatif Strategi A</label><input type="text" id="s-sa" oninput="markUnsaved()" placeholder="Strategi A...">
+          <label>Alternatif Strategi B</label><input type="text" id="s-sb" oninput="markUnsaved()" placeholder="Strategi B...">
+          <label>Strategi Terpilih (TAS Tertinggi) & Justifikasi Argumen</label><textarea id="s-just" oninput="markUnsaved()" rows="4"></textarea>
+        </div>
+      </section>
+
+      <!-- M4 -->
+      <section id="mod-4" class="module">
+        <div class="header"><h2>Action Plan & Balanced Scorecard</h2></div>
+        <div class="card">
+          <label>Rencana Eksekusi (Action Plan & Budget)</label><textarea id="s-action" oninput="markUnsaved()" rows="3"></textarea>
+          <label>Key Performance Indicators (KPI berdasarkan 4 Perspektif BSC)</label><textarea id="s-bsc" oninput="markUnsaved()" rows="4"></textarea>
+        </div>
+      </section>
+
+      <!-- Report (Radar) -->
+      <section id="mod-report" class="module">
+        <div class="header"><h2>Rapor Evaluasi (Outcome-Based)</h2></div>
+        <div class="card" id="report-pending" style="text-align:center; padding: 40px;">
+          <h3 style="color:var(--text-muted);">Proyek Anda belum dinilai oleh Dosen.</h3>
+          <p style="font-size:0.875rem; color:var(--text-muted); margin-top:8px;">Grafik Capaian Pembelajaran akan muncul di sini setelah dievaluasi. (Pastikan Anda sudah klik 'Simpan ke Cloud').</p>
+        </div>
+        <div class="card" id="report-done" style="display:none;">
+          <div class="card-title text-center">Capaian Kompetensi (Radar Chart)</div>
+          <div class="chart-container">
+            <canvas id="radarChart"></canvas>
+          </div>
+          <div style="background: var(--bg-app); padding: 24px; border-radius: 12px; border-left: 4px solid var(--primary);">
+            <h4 style="margin-bottom: 8px; color: var(--primary);">Feedback Dosen:</h4>
+            <p id="student-feedback" style="white-space: pre-wrap; font-size: 0.875rem; line-height: 1.6;"></p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    // ==========================================
+    // TAUTAN API GOOGLE APPS SCRIPT ANDA
+    // ==========================================
+    const API_URL = "https://script.google.com/macros/s/AKfycby860BzkDLg6978okzcoq3aQKaKTt9a7TSPi-KDefxDkm59H87wFcrlool2-SzD_F0W/exec";
+    
+    let currentUser = null;
+    let studentGrade = null;
+    let radarChartObj = null;
+    let unsavedChanges = false;
+
+    window.onload = () => {
+      if(sessionStorage.getItem('activeUser')) {
+        currentUser = JSON.parse(sessionStorage.getItem('activeUser'));
+        document.getElementById('auth-screen').style.display = 'none';
+        document.getElementById('user-display').innerText = currentUser.nama;
+        fetchDataFromCloud();
+      }
+    };
+
+    function login() {
+      const nim = document.getElementById('login-nim').value.trim();
+      const nama = document.getElementById('login-nama').value.trim();
+      if(!nim || !nama) return alert('NIM dan Nama wajib diisi!');
+      
+      currentUser = { nim, nama };
+      sessionStorage.setItem('activeUser', JSON.stringify(currentUser));
+      document.getElementById('auth-screen').style.display = 'none';
+      document.getElementById('user-display').innerText = currentUser.nama;
+      
+      fetchDataFromCloud();
+    }
+
+    function logout() {
+      sessionStorage.removeItem('activeUser');
+      window.location.reload();
+    }
+
+    function nav(modId) {
+      document.querySelectorAll('.module').forEach(m => m.classList.remove('active'));
+      document.querySelectorAll('#student-nav .nav-item').forEach(n => n.classList.remove('active'));
+      document.getElementById(modId).classList.add('active');
+      document.getElementById('nav-' + modId).classList.add('active');
+      if(modId === 'mod-report') renderRadarChart();
+    }
+
+    function markUnsaved() {
+      unsavedChanges = true;
+      document.getElementById('dot').style.background = 'var(--warning)';
+      document.getElementById('sync-text').innerText = 'Belum disimpan';
+    }
+
+    // --- CLOUD SYNC LOGIC --- //
+    
+    async function fetchDataFromCloud() {
+      document.getElementById('loading-overlay').style.display = 'flex';
+      try {
+        const response = await fetch(API_URL + "?action=getAll");
+        const allData = await response.json();
+        
+        // Cari data milik student yang login saat ini
+        const myData = allData.find(d => d.nim.toString() === currentUser.nim.toString());
+        
+        if (myData) {
+          // Populasi form input
+          ['umkm', 'sektor', 'visi', 'misi', 's', 'w', 'o', 't', 'sa', 'sb', 'just', 'action', 'bsc'].forEach(key => {
+            let el = document.getElementById('s-' + key);
+            if(el && myData.progress[key] !== undefined) el.value = myData.progress[key];
+          });
+          studentGrade = myData.grade; // Simpan nilai dari dosen jika ada
+        }
+        
+        unsavedChanges = false;
+        document.getElementById('dot').style.background = 'var(--success)';
+        document.getElementById('sync-text').innerText = 'Tersinkronisasi';
+        
+      } catch (err) {
+        console.error("Gagal menarik data:", err);
+        alert("Gagal terhubung ke Cloud. Periksa koneksi internet Anda.");
+      } finally {
+        document.getElementById('loading-overlay').style.display = 'none';
+      }
+    }
+
+    async function saveToCloud() {
+      if(!unsavedChanges) return alert("Semua perubahan sudah tersimpan di Cloud.");
+      document.getElementById('loading-overlay').style.display = 'flex';
+      
+      const payload = {
+        action: "saveProgress",
+        nim: currentUser.nim,
+        nama: currentUser.nama,
+        data: {
+          umkm: document.getElementById('s-umkm').value,
+          sektor: document.getElementById('s-sektor').value,
+          visi: document.getElementById('s-visi').value,
+          misi: document.getElementById('s-misi').value,
+          s: document.getElementById('s-s').value,
+          w: document.getElementById('s-w').value,
+          o: document.getElementById('s-o').value,
+          t: document.getElementById('s-t').value,
+          sa: document.getElementById('s-sa').value,
+          sb: document.getElementById('s-sb').value,
+          just: document.getElementById('s-just').value,
+          action: document.getElementById('s-action').value,
+          bsc: document.getElementById('s-bsc').value,
+        }
+      };
+
+      try {
+        await fetch(API_URL, {
+          method: 'POST',
+          body: JSON.stringify(payload)
+        });
+        
+        unsavedChanges = false;
+        document.getElementById('dot').style.background = 'var(--success)';
+        document.getElementById('sync-text').innerText = 'Tersimpan di Google Drive';
+        alert("Pekerjaan Anda berhasil disimpan ke Cloud!");
+      } catch (err) {
+        alert("Gagal menyimpan ke Cloud. Coba lagi.");
+      } finally {
+        document.getElementById('loading-overlay').style.display = 'none';
+      }
+    }
+
+    // --- CHART LOGIC --- //
+    function renderRadarChart() {
+      if(!studentGrade || !studentGrade.c1) {
+        document.getElementById('report-pending').style.display = 'block';
+        document.getElementById('report-done').style.display = 'none';
+        return;
+      }
+
+      document.getElementById('report-pending').style.display = 'none';
+      document.getElementById('report-done').style.display = 'block';
+      document.getElementById('student-feedback').innerText = studentGrade.feedback || "-";
+
+      const ctx = document.getElementById('radarChart').getContext('2d');
+      if(radarChartObj) radarChartObj.destroy();
+
+      radarChartObj = new Chart(ctx, {
+        type: 'radar',
+        data: {
+          labels: ['Visi & Misi', 'Analisis IFE/EFE', 'Formulasi QSPM', 'Action Plan & BSC'],
+          datasets: [{
+            label: 'Capaian Kompetensi',
+            data: [studentGrade.c1, studentGrade.c2, studentGrade.c3, studentGrade.c4],
+            backgroundColor: 'rgba(24, 100, 171, 0.2)',
+            borderColor: 'rgba(24, 100, 171, 1)',
+            pointBackgroundColor: 'rgba(24, 100, 171, 1)',
+            pointBorderColor: '#fff',
+            pointHoverBackgroundColor: '#fff',
+            pointHoverBorderColor: 'rgba(24, 100, 171, 1)',
+            borderWidth: 2
+          }]
+        },
+        options: {
+          scales: {
+            r: {
+              angleLines: { display: true },
+              suggestedMin: 0,
+              suggestedMax: 100,
+              ticks: { stepSize: 20 }
+            }
+          }
+        }
+      });
+    }
+  </script>
+</body>
+</html>
